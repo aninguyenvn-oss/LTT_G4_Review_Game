@@ -1,0 +1,1749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PvZ Review Game</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* ══════════════════════════════════
+   🎮 SIZE CONFIG — edit these numbers!
+   ══════════════════════════════════
+   WHEEL_SIZE   — max diameter of spin wheel (auto-shrinks to fit screen)
+   HUD_FONT     — font size of P1/P2 label & sun count
+   HUD_PADDING  — padding inside the bottom HUD bar
+   PEA_SIZE     — diameter of each pea pip dot
+   SHOOT_FONT   — font size of SHOOT! button
+   ZOMBIE_W     — zombie width (vw units, e.g. 20 = 20vw)
+                  zombie height is auto-calculated to always fit above the wheel
+*/
+:root {
+  --wheel-size:   280px;   /* ← max spin wheel diameter (auto-shrinks on small screens) */
+  --hud-font:     1.3rem;  /* ← P1/P2 label & sun text */
+  --hud-padding:  10px 18px; /* ← HUD bar padding */
+  --pea-size:     14px;    /* ← pea pip dot size */
+  --shoot-font:   1.1rem;  /* ← SHOOT! button text */
+  --zombie-w:     20vw;    /* ← zombie width  (vw) */
+  --green-dark: #1a5c2a;
+  --green-mid: #2d8a47;
+  --green-light: #4caf50;
+  --yellow: #f9e44a;
+  --orange: #f5820d;
+  --red: #e03030;
+  --purple: #7c3aed;
+  --blue: #2196F3;
+  --sun: #FFD700;
+  --wood: #8B5E3C;
+  --navy: #1e2d5a;
+}
+
+body {
+  font-family: 'Fredoka One', cursive;
+  background: #1a5c2a;
+  min-height: 100vh;
+  overflow: hidden;
+  color: white;
+  user-select: none;
+}
+
+.screen { display: none; width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; flex-direction: column; align-items: center; justify-content: center; }
+.screen.active { display: flex; }
+
+/* ═══════════════════════════════
+   SETUP SCREEN
+═══════════════════════════════ */
+#setupScreen {
+  background: radial-gradient(ellipse at 50% 0%, #3aad58 0%, #1a5c2a 60%);
+}
+
+/* Mode selector buttons */
+.mode-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.mode-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 12px 16px; border-radius: 14px; border: 3px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.06); color: white; cursor: pointer;
+  text-align: left; transition: all .2s; width: 100%;
+}
+.mode-btn:hover { background: rgba(255,255,255,0.12); border-color: var(--yellow); }
+.mode-btn.selected { border-color: var(--yellow); background: rgba(249,228,74,0.12); }
+.mode-icon { font-size: 1.4rem; }
+.mode-title { font-family: 'Fredoka One', cursive; font-size: 1rem; color: var(--yellow); }
+.mode-sub { font-family: 'Nunito', sans-serif; font-size: 0.8rem; color: #aaa; }
+
+/* End Game button */
+#endGameBtn {
+  position: absolute; top: 10px; right: 125px; z-index: 200;
+  background: rgba(180,0,0,0.6); border: 2px solid #ff8080;
+  border-radius: 10px; padding: 6px 14px; color: white;
+  font-family: 'Fredoka One', cursive; font-size: 1rem; cursor: pointer;
+  transition: background .15s;
+}
+#endGameBtn:hover { background: rgba(220,0,0,0.8); }
+
+/* End Game overlay */
+#endGameOverlay {
+  display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.8); z-index: 300;
+  align-items: center; justify-content: center;
+}
+#endGameOverlay.open { display: flex; }
+.eg-box {
+  background: linear-gradient(160deg, #1a1a3a, #1a3a1a);
+  border: 4px solid var(--yellow); border-radius: 24px;
+  padding: 32px 40px; text-align: center; max-width: 480px; width: 90%;
+  animation: popIn .3s cubic-bezier(.34,1.56,.64,1);
+}
+.eg-title { font-size: 2rem; color: var(--yellow); margin-bottom: 6px; }
+.eg-sub { color: #ccc; font-family: 'Nunito', sans-serif; font-size: 0.95rem; margin-bottom: 22px; }
+.eg-team-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+.eg-team-btn {
+  padding: 14px 20px; border-radius: 14px; border: 3px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.08); color: white; font-family: 'Fredoka One', cursive;
+  font-size: 1.2rem; cursor: pointer; transition: all .15s; display: flex;
+  align-items: center; justify-content: space-between;
+}
+.eg-team-btn:hover { background: rgba(249,228,74,0.2); border-color: var(--yellow); transform: scale(1.02); }
+.eg-team-stats { font-size: 0.8rem; color: #aaa; font-family: 'Nunito', sans-serif; }
+.eg-cancel {
+  background: transparent; border: 2px solid rgba(255,255,255,0.2); border-radius: 999px;
+  color: #aaa; font-family: 'Fredoka One', cursive; font-size: 0.95rem;
+  padding: 8px 24px; cursor: pointer; transition: all .15s;
+}
+.eg-cancel:hover { border-color: white; color: white; }
+
+.setup-box {
+  background: rgba(0,0,0,0.45);
+  border: 4px solid var(--yellow);
+  border-radius: 24px;
+  padding: 40px 60px;
+  text-align: center;
+  max-width: 600px;
+  width: 90%;
+}
+
+.setup-box h1 {
+  font-size: 2.8rem;
+  color: var(--yellow);
+  text-shadow: 0 3px 0 #b5691f;
+  margin-bottom: 8px;
+}
+.setup-box p { color: #cdefc8; margin-bottom: 28px; font-family: 'Nunito', sans-serif; font-size: 1rem; }
+
+.setup-row { margin-bottom: 20px; text-align: left; }
+.setup-row label { display: block; color: var(--yellow); margin-bottom: 6px; font-size: 1.1rem; }
+
+.setup-row input[type=text], .setup-row input[type=number] {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 2px solid var(--yellow);
+  background: rgba(255,255,255,0.1);
+  color: white;
+  font-family: 'Fredoka One', cursive;
+  font-size: 1rem;
+}
+.setup-row input::placeholder { color: rgba(255,255,255,0.4); }
+
+.player-names { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.player-names input { padding: 8px 12px; border-radius: 8px; border: 2px solid #aaa; background: rgba(255,255,255,0.1); color: white; font-family: 'Fredoka One', cursive; font-size: 0.95rem; }
+.player-names input::placeholder { color: rgba(255,255,255,0.35); }
+
+.player-count-btns { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.cnt-btn {
+  flex: 1; padding: 10px; border-radius: 10px; border: 3px solid var(--yellow);
+  background: transparent; color: var(--yellow); font-family: 'Fredoka One', cursive;
+  font-size: 1.1rem; cursor: pointer; transition: all .2s;
+}
+.cnt-btn.selected, .cnt-btn:hover { background: var(--yellow); color: #1a5c2a; }
+
+.big-btn {
+  margin-top: 28px; padding: 14px 50px; border-radius: 999px;
+  background: linear-gradient(135deg, var(--yellow), var(--orange));
+  color: #1a2e00; font-family: 'Fredoka One', cursive; font-size: 1.4rem;
+  border: none; cursor: pointer; box-shadow: 0 5px 0 #7a3e00;
+  transition: transform .1s, box-shadow .1s;
+}
+.big-btn:hover { transform: translateY(-2px); box-shadow: 0 7px 0 #7a3e00; }
+.big-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #7a3e00; }
+
+/* ═══════════════════════════════
+   BATTLE SCREEN
+═══════════════════════════════ */
+#battleScreen {
+  background: linear-gradient(180deg, #0d1b4b 0%, #0d1b4b 50%, #2d6e2d 50%, #2d6e2d 100%);
+  flex-direction: row;
+  justify-content: space-around;
+  align-items: stretch;
+  padding: 0;
+}
+
+.night-bg {
+  position: absolute; top: 0; left: 0; width: 100%; height: 50%;
+  background: linear-gradient(180deg, #0d1b4b 0%, #1e3a6e 100%);
+  overflow: hidden;
+}
+.moon {
+  position: absolute; top: 18px; right: 8%; width: 90px; height: 90px;
+  border-radius: 50%; background: #e8e0c0; box-shadow: 0 0 40px #e8e0c0cc;
+}
+.stars { position: absolute; width: 100%; height: 100%; }
+.star { position: absolute; background: white; border-radius: 50%; animation: twinkle 2s infinite alternate; }
+
+@keyframes twinkle { from { opacity:.3; } to { opacity:1; } }
+
+.grass-strip {
+  position: absolute; top: 50%; left: 0; right: 0; height: 18px;
+  background: linear-gradient(180deg, #5ab55a 0%, #3a8a3a 100%);
+  border-top: 3px solid #7fd67f;
+  transform: translateY(-50%);
+}
+
+/* Player zones — flex columns filling full height */
+.players-area {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  display: flex; align-items: stretch; justify-content: space-evenly;
+  padding: 0 11px;
+}
+
+.player-zone {
+  display: flex; flex-direction: column; align-items: center;
+  flex: 1; max-width: 280px;
+  /* no gap — zombie in top half, bottom half has wheel+hud */
+}
+
+/* TOP HALF: zombie area — flex column, zombie shrinks, bars always visible at bottom */
+.zombie-half {
+  height: 50vh;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  padding-bottom: 4px;
+  position: relative;
+  /* NO overflow:hidden — bars must be visible */
+}
+
+/* Zombie stack — flex-shrink so it gives space to HP bar and pips below
+   Uses flex-grow so it fills available space after bars are accounted for */
+.zombie-stack {
+  position: relative;
+  width: var(--zombie-w);
+  /* Height fills whatever space is left after HP bar (~24px) + pips (~20px) + gaps (~12px) */
+  height: 0;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.zombie-svg-wrap {
+  position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: 100%; height: 100%;
+  transition: opacity .5s, transform .5s;
+  /* Clip the SVG itself so it doesn't poke below its container */
+  overflow: hidden;
+}
+.zombie-svg-wrap.dead {
+  opacity: 0; transform: translateX(-50%) scale(0) rotate(45deg); pointer-events: none;
+}
+.zombie-svg-wrap.back-zombie {
+  width: 78%; height: 78%; bottom: 0;
+  filter: brightness(0.55) saturate(0.4);
+  z-index: 0;
+}
+.zombie-svg-wrap.front-zombie { z-index: 2; }
+/* back zombies completely hidden until it's their turn */
+.zombie-svg-wrap.hidden-zombie {
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* HP bar — always visible, fixed height, never shrinks */
+.zombie-hp-bar-wrap {
+  display: flex; gap: 3px; justify-content: center;
+  margin-top: 4px; flex-wrap: wrap; max-width: 90%;
+  flex-shrink: 0;
+}
+.hp-pip {
+  width: 11px; height: 11px; border-radius: 3px;
+  border: 2px solid rgba(255,255,255,0.5);
+  transition: background .2s, transform .2s;
+}
+.hp-pip.hp-alive { background: #e03030; box-shadow: 0 0 4px #ff5050; }
+.hp-pip.hp-gone  { background: #333; border-color: #555; }
+
+/* Zombie queue dots — always visible, never shrinks */
+.zombie-pips { display: flex; gap: 5px; justify-content: center; margin-top: 4px; flex-shrink: 0; }
+.zombie-pip {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: #333; border: 1.5px solid #555;
+  transition: background .3s;
+}
+.zombie-pip.alive { background: #4caf50; box-shadow: 0 0 4px #60ff60; }
+
+/* BOTTOM HALF: wheel + HUD — strict 50vh, nothing overflows */
+.wheel-half {
+  height: 50vh;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px;
+  padding: 10px 8px 8px 8px;
+  overflow: hidden;
+}
+
+/* Home button */
+#homeBtn {
+  position: absolute; top: 10px; right: 14px; z-index: 200;
+  background: rgba(0,0,0,0.55); border: 2px solid var(--yellow);
+  border-radius: 10px; padding: 6px 14px; color: var(--yellow);
+  font-family: 'Fredoka One', cursive; font-size: 1rem; cursor: pointer;
+  transition: background .15s;
+}
+#homeBtn:hover { background: rgba(249,228,74,0.2); }
+
+/* Spin wheel — dynamically sized to always fit in 50vh
+   Reserves: arrow 20px + gap 10px + HUD ~58px + padding 18px = ~106px */
+.wheel-wrapper {
+  position: relative;
+  width: min(var(--wheel-size), calc(50vh - 106px));
+  height: min(var(--wheel-size), calc(50vh - 106px));
+  flex-shrink: 0;
+}
+.wheel-canvas { border-radius: 50%; width: 100%; height: 100%; display: block; }
+.spin-btn {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+  width: 30%; height: 30%; border-radius: 50%;
+  background: white; color: #1a2e00; font-family: 'Fredoka One', cursive;
+  font-size: clamp(0.7rem, 2vw, 1.1rem);
+  border: 3px solid #ccc; cursor: pointer;
+  box-shadow: 0 3px 8px #0008; transition: transform .1s;
+  display: flex; align-items: center; justify-content: center;
+}
+.spin-btn:hover { transform: translate(-50%,-50%) scale(1.08); }
+.spin-btn:active { transform: translate(-50%,-50%) scale(0.95); }
+.spin-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Arrow pointer */
+.wheel-arrow {
+  position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
+  width: 0; height: 0; border-left: 12px solid transparent;
+  border-right: 12px solid transparent; border-top: 22px solid var(--orange);
+  filter: drop-shadow(0 2px 3px #0008);
+}
+
+/* Player HUD */
+.player-hud {
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(0,0,0,0.6); border-radius: 14px;
+  padding: var(--hud-padding);
+  border: 2px solid rgba(255,255,255,0.2); width: 100%;
+  justify-content: space-between;
+}
+.player-label { font-size: var(--hud-font); font-weight: 900; }
+.sun-count { display: flex; align-items: center; gap: 4px; font-size: var(--hud-font); color: var(--sun); }
+.sun-icon { font-size: calc(var(--hud-font) * 1.1); }
+.pea-count { display: flex; align-items: center; gap: 4px; }
+.pea-pip {
+  width: var(--pea-size); height: var(--pea-size);
+  border-radius: 50%; background: #7ec850; border: 1px solid #4a8c20;
+}
+
+.shoot-btn {
+  padding: 8px 16px; border-radius: 10px; font-family: 'Fredoka One', cursive;
+  font-size: var(--shoot-font);
+  border: 2px solid var(--yellow); background: transparent;
+  color: var(--yellow); cursor: pointer; transition: all .15s; white-space: nowrap;
+}
+.shoot-btn:hover { background: var(--yellow); color: #1a2e00; }
+.shoot-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Active player highlight */
+.player-zone.active-player .player-hud { border-color: var(--yellow); box-shadow: 0 0 12px var(--yellow)88; }
+.player-zone.active-player .spin-btn { background: var(--yellow); }
+#turnBanner {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+  background: rgba(0,0,0,0.7); border: 3px solid var(--yellow); border-radius: 999px;
+  padding: 6px 28px; font-size: 1.1rem; color: var(--yellow);
+  white-space: nowrap; z-index: 10;
+}
+
+/* Result toast */
+#resultToast {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%) scale(0);
+  background: rgba(0,0,0,0.88); border: 4px solid var(--yellow); border-radius: 20px;
+  padding: 20px 40px; font-size: 1.5rem; text-align: center; z-index: 100;
+  transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+  max-width: 320px;
+}
+#resultToast.show { transform: translate(-50%,-50%) scale(1); }
+#resultToast .toast-icon { font-size: 2.5rem; display: block; margin-bottom: 6px; }
+#resultToast .toast-label { color: var(--yellow); display: block; margin-bottom: 4px; }
+#resultToast .toast-desc { font-size: 0.95rem; color: #ccc; font-family: 'Nunito', sans-serif; }
+#toastOkBtn { margin-top: 14px; padding: 8px 30px; border-radius: 999px; border: none; background: var(--yellow); color: #1a2e00; font-family: 'Fredoka One', cursive; font-size: 1rem; cursor: pointer; }
+
+/* Shoot target overlay */
+#shootOverlay {
+  display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.6); z-index: 50; flex-direction: column;
+  align-items: center; justify-content: center; gap: 16px;
+}
+#shootOverlay.show { display: flex; }
+#shootOverlay h2 { color: var(--yellow); font-size: 1.5rem; }
+.target-list { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+.target-btn {
+  padding: 12px 24px; border-radius: 12px; background: rgba(255,255,255,0.12);
+  border: 3px solid white; color: white; font-family: 'Fredoka One', cursive;
+  font-size: 1.1rem; cursor: pointer; transition: all .15s;
+}
+.target-btn:hover { background: rgba(255,100,100,0.4); border-color: var(--red); }
+.cancel-target { color: #aaa; font-size: 0.85rem; font-family: 'Nunito', sans-serif; cursor: pointer; text-decoration: underline; }
+
+/* ═══════════════════════════════
+   QUESTION SCREEN — tile board
+═══════════════════════════════ */
+#questionScreen {
+  background: linear-gradient(180deg, #1a3a6a 0%, #2d6e3a 100%);
+  flex-direction: column; gap: 0;
+}
+
+.q-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--orange); width: 100%; padding: 12px 20px;
+  border-bottom: 4px solid #c0580a;
+}
+.q-topbar span { font-size: 1.3rem; color: white; text-shadow: 0 2px 0 rgba(0,0,0,0.3); }
+.q-back-btn-top {
+  background: rgba(0,0,0,0.3); border: 2px solid white; border-radius: 10px;
+  padding: 6px 16px; font-size: 0.95rem; cursor: pointer; color: white;
+  font-family: 'Fredoka One', cursive;
+}
+
+.q-board-wrapper {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.q-board {
+  display: grid; grid-template-columns: repeat(7, 1fr);
+  gap: 10px; background: #5a3010; padding: 16px; border-radius: 20px;
+  border: 4px solid #8B5E3C; max-width: 98vw; width: 100%;
+}
+
+.q-tile {
+  aspect-ratio: 1; background: #2a1a0a; border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  cursor: pointer; transition: transform .12s, box-shadow .12s;
+  border: 2px solid #6a4a1a; position: relative; overflow: hidden;
+}
+.q-tile:hover:not(.revealed):not(.zombie-tile) { transform: scale(1.08); box-shadow: 0 0 20px var(--yellow)cc; }
+.q-tile.revealed { cursor: default; background: #1a3a1a; border-color: #3a7a3a; }
+.q-tile.zombie-tile { background: #3a0a0a; cursor: default; border-color: #8a1a1a; }
+.q-tile .zombie-tile-icon { font-size: clamp(1rem, 3vw, 1.8rem); }
+.q-tile .tile-num-big {
+  font-size: clamp(1rem, 2.2vw, 1.8rem);
+  color: var(--yellow);
+  font-family: 'Fredoka One', cursive;
+  text-shadow: 0 2px 6px rgba(0,0,0,0.6);
+  line-height: 1;
+}
+.q-tile .tile-check { font-size: clamp(0.8rem, 1.8vw, 1.3rem); margin-top: 2px; }
+@keyframes qpulse { from { filter: drop-shadow(0 0 4px #4caf50); } to { filter: drop-shadow(0 0 12px #a0ffa0); } }
+
+/* ═══════════════════════════════
+   QUESTION POPUP MODAL
+═══════════════════════════════ */
+#qModal {
+  display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.75); z-index: 500;
+  align-items: center; justify-content: center; padding: 16px;
+}
+#qModal.open { display: flex; }
+
+.qm-box {
+  background: linear-gradient(160deg, #0d2a5a 0%, #1a4a2a 100%);
+  border: 4px solid var(--yellow); border-radius: 24px;
+  padding: 28px 32px; max-width: 580px; width: 100%;
+  max-height: 90vh; overflow-y: auto;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.8);
+  animation: popIn .3s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes popIn { from { transform: scale(0.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+.qm-num {
+  font-size: 0.85rem; color: var(--yellow); opacity: 0.7;
+  font-family: 'Nunito', sans-serif; margin-bottom: 8px; text-align: center;
+}
+.qm-question {
+  font-size: 1.4rem; color: white; text-align: center; line-height: 1.5;
+  font-family: 'Nunito', sans-serif; font-weight: 700; margin-bottom: 24px;
+}
+.qm-choices {
+  display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px;
+}
+.qm-choice-btn {
+  padding: 14px 20px; border-radius: 12px; border: 2px solid rgba(255,255,255,0.25);
+  background: rgba(255,255,255,0.08); color: white;
+  font-family: 'Nunito', sans-serif; font-size: 1.1rem; font-weight: 700;
+  cursor: pointer; text-align: left; transition: all .15s; line-height: 1.4;
+}
+.qm-choice-btn:hover:not(:disabled) { background: rgba(255,255,255,0.18); border-color: var(--yellow); transform: translateX(4px); }
+.qm-choice-btn.correct { background: #1a6a1a; border-color: #5fff5f; color: #afffaf; }
+.qm-choice-btn.wrong   { background: #6a1a1a; border-color: #ff5f5f; color: #ffafaf; }
+.qm-choice-btn:disabled { cursor: default; }
+
+/* True / False buttons */
+.qm-tf-row { display: flex; gap: 20px; justify-content: center; margin-bottom: 16px; }
+.qm-tf-btn {
+  flex: 1; max-width: 180px; padding: 18px; border-radius: 14px; border: 3px solid rgba(255,255,255,0.3);
+  font-family: 'Fredoka One', cursive; font-size: 1.5rem; cursor: pointer; transition: all .15s;
+}
+.qm-tf-true  { background: #1a5a9a; color: white; }
+.qm-tf-false { background: #9a1a1a; color: white; }
+.qm-tf-btn:hover:not(:disabled) { transform: scale(1.06); filter: brightness(1.2); }
+.qm-tf-btn.correct { background: #1a8a1a; border-color: #5fff5f; }
+.qm-tf-btn.wrong   { background: #6a0a0a; border-color: #ff5f5f; }
+.qm-tf-btn:disabled { cursor: default; }
+
+.qm-result {
+  text-align: center; font-size: 1.2rem; font-family: 'Fredoka One', cursive;
+  padding: 12px; border-radius: 12px; margin-bottom: 12px;
+}
+.qm-result.correct-res { background: rgba(0,180,0,0.2); color: #7fff7f; border: 2px solid #3a9a3a; }
+.qm-result.wrong-res   { background: rgba(180,0,0,0.2); color: #ff9f9f; border: 2px solid #9a3a3a; }
+
+.qm-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.qm-action-btn {
+  padding: 10px 28px; border-radius: 999px; border: none;
+  font-family: 'Fredoka One', cursive; font-size: 1rem; cursor: pointer; transition: all .15s;
+}
+.qm-action-btn.primary { background: var(--yellow); color: #1a2e00; }
+.qm-action-btn.secondary { background: rgba(255,255,255,0.15); color: white; border: 2px solid rgba(255,255,255,0.3); }
+
+/* ═══════════════════════════════
+   WIN SCREEN
+═══════════════════════════════ */
+#winScreen {
+  background: radial-gradient(ellipse at 50% 30%, #f9e44a 0%, #f5820d 60%, #1a5c2a 100%);
+  flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+}
+#winScreen .win-emoji { font-size: 6rem; animation: bounce 1s infinite alternate; }
+@keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-20px); } }
+#winScreen h1 { font-size: 3rem; color: white; text-shadow: 0 4px 0 rgba(0,0,0,0.3); }
+#winScreen p { font-size: 1.3rem; color: white; font-family: 'Nunito', sans-serif; }
+#winScreen .confetti { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* ═══════════════════════════════
+   EFFECTS SCREEN (info/tutorial)
+═══════════════════════════════ */
+#effectsScreen {
+  background: radial-gradient(ellipse at 50% 0%, #3aad58 0%, #1a5c2a 60%);
+}
+.effects-box {
+  background: rgba(10,20,60,0.85); border: 4px solid #3a5aad;
+  border-radius: 24px; padding: 30px 40px; max-width: 640px; width: 90%;
+  position: relative;
+}
+.effects-box h2 { text-align: center; font-size: 2rem; color: var(--yellow); margin-bottom: 20px; }
+.effect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.effect-item { display: flex; align-items: center; gap: 10px; }
+.effect-icon { font-size: 2rem; width: 52px; height: 52px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.effect-text { font-size: 0.95rem; }
+.effect-name { color: var(--yellow); display: block; font-size: 1rem; }
+.effect-desc { color: #ccc; font-family: 'Nunito', sans-serif; font-size: 0.85rem; }
+.eff-green { background: #2d8a47; }
+.eff-orange { background: #c86000; }
+.eff-red { background: #9a1a1a; }
+.eff-purple { background: #5a1e9a; }
+.eff-blue { background: #1a5a9a; }
+.eff-teal { background: #1a7a6a; }
+.back-wood-btn {
+  display: block; margin: 20px auto 0;
+  background: var(--wood); border: 3px solid #5a3010; border-radius: 10px;
+  padding: 10px 30px; font-size: 1rem; cursor: pointer; color: white;
+  font-family: 'Fredoka One', cursive;
+}
+
+/* Responsive tweaks */
+@media (max-width: 700px) {
+  .q-board { max-width: 98vw; gap: 5px; padding: 8px; }
+  .player-hud { padding: 5px 6px; gap: 4px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════
+     SETUP SCREEN
+══════════════════════════════════════ -->
+<div class="screen active" id="setupScreen">
+  <div class="setup-box">
+    <h1>🌻 PvZ Review</h1>
+    <p>Plants vs Zombies Classroom Game</p>
+
+    <div class="setup-row">
+      <label>Game Mode</label>
+      <div class="mode-btns" id="modeBtns">
+        <button class="mode-btn selected" id="modeBtn1" onclick="setMode(1)">
+          <span class="mode-icon">🌀</span>
+          <span class="mode-title">Mode 1: Classic Spin</span>
+          <span class="mode-sub">Spin → effect applies · 4 zombies</span>
+        </button>
+        <button class="mode-btn" id="modeBtn2" onclick="setMode(2)">
+          <span class="mode-icon">❓</span>
+          <span class="mode-title">Mode 2: Question First</span>
+          <span class="mode-sub">Answer → free spin · 1 zombie (10 HP)</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="setup-row">
+      <label>Number of Teams</label>
+      <div class="player-count-btns" id="cntBtns">
+        <button class="cnt-btn" onclick="setCount(1)">1</button>
+        <button class="cnt-btn selected" onclick="setCount(2)">2</button>
+        <button class="cnt-btn" onclick="setCount(3)">3</button>
+        <button class="cnt-btn" onclick="setCount(4)">4</button>
+      </div>
+    </div>
+
+    <div class="setup-row">
+      <label>Team Names</label>
+      <div class="player-names" id="playerNames">
+        <input type="text" placeholder="Team 1" id="pname0">
+        <input type="text" placeholder="Team 2" id="pname1">
+        <input type="text" placeholder="Team 3" id="pname2" style="display:none">
+        <input type="text" placeholder="Team 4" id="pname3" style="display:none">
+      </div>
+    </div>
+
+    <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:8px;">
+      <button class="big-btn" onclick="startGame()">▶ Start Game</button>
+      <button class="big-btn" style="background:linear-gradient(135deg,#4a90d9,#2560b0); box-shadow:0 5px 0 #0d3070;" onclick="showScreen('effectsScreen')">📋 Battle Effects</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     EFFECTS INFO SCREEN
+══════════════════════════════════════ -->
+<div class="screen" id="effectsScreen">
+  <div class="effects-box">
+    <h2>⚔️ Battle Effects</h2>
+    <div class="effect-grid">
+      <div class="effect-item">
+        <div class="effect-icon eff-green">🌱</div>
+        <div class="effect-text"><span class="effect-name">One Shot</span><span class="effect-desc">FREE hit on your front zombie — no sun cost!</span></div>
+      </div>
+      <div class="effect-item">
+        <div class="effect-icon eff-orange">🌿</div>
+        <div class="effect-text"><span class="effect-name">Double Shot</span><span class="effect-desc">2 FREE hits on your zombie — no sun cost!</span></div>
+      </div>
+      <div class="effect-item">
+        <div class="effect-icon eff-red">☀️</div>
+        <div class="effect-text"><span class="effect-name">Sun Boost</span><span class="effect-desc">+1 sun added to your total</span></div>
+      </div>
+      <div class="effect-item">
+        <div class="effect-icon eff-purple">🧟</div>
+        <div class="effect-text"><span class="effect-name">Zombie Strikes</span><span class="effect-desc">A zombie attacks! Lose 1 sun</span></div>
+      </div>
+      <div class="effect-item">
+        <div class="effect-icon eff-teal">❓</div>
+        <div class="effect-text"><span class="effect-name">Question Mark</span><span class="effect-desc">Answer correctly → random reward (shot or sun). Wrong → no reward</span></div>
+      </div>
+      <div class="effect-item">
+        <div class="effect-icon eff-blue">♻️</div>
+        <div class="effect-text"><span class="effect-name">Waste Spin</span><span class="effect-desc">Nothing happens, next turn</span></div>
+      </div>
+      <div class="effect-item" style="grid-column: span 2">
+        <div class="effect-icon" style="background:#4a1a8a">🔄</div>
+        <div class="effect-text"><span class="effect-name">Spin Again</span><span class="effect-desc">Spin the wheel one more time!</span></div>
+      </div>
+    </div>
+    <button class="back-wood-btn" onclick="showScreen('setupScreen')">⬅ Back</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     BATTLE SCREEN
+══════════════════════════════════════ -->
+<div class="screen" id="battleScreen">
+  <div class="night-bg">
+    <div class="moon"></div>
+    <div class="stars" id="starsContainer"></div>
+  </div>
+  <div class="grass-strip"></div>
+
+  <div id="turnBanner">🌻 Player 1's Turn</div>
+  <button id="homeBtn" onclick="confirmHome()">🏠 Home</button>
+  <button id="endGameBtn" onclick="openEndGame()">🏆 End Game</button>
+
+  <div class="players-area" id="playersArea"></div>
+
+  <!-- Result toast -->
+  <div id="resultToast">
+    <span class="toast-icon" id="toastIcon">🌻</span>
+    <span class="toast-label" id="toastLabel">Result</span>
+    <span class="toast-desc" id="toastDesc"></span>
+    <button id="toastOkBtn" onclick="dismissToast()">OK!</button>
+  </div>
+
+  <!-- End Game / Pick Winner overlay -->
+  <div id="endGameOverlay">
+    <div class="eg-box">
+      <div class="eg-title">🏆 Pick a Winner</div>
+      <p class="eg-sub">Teacher selects the winning team</p>
+      <div class="eg-team-list" id="egTeamList"></div>
+      <button class="eg-cancel" onclick="closeEndGame()">✕ Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     QUESTION SCREEN — tile board only
+══════════════════════════════════════ -->
+<div class="screen" id="questionScreen">
+  <div class="q-topbar">
+    <span id="qPlayerLabel">❓ Pick a Question</span>
+    <button class="q-back-btn-top" onclick="backFromQuestion()">⬅ BACK</button>
+  </div>
+  <div class="q-board-wrapper">
+    <div class="q-board" id="qBoard"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     QUESTION POPUP MODAL
+══════════════════════════════════════ -->
+<div id="qModal">
+  <div class="qm-box">
+    <div class="qm-num" id="qmNum">#1</div>
+    <div class="qm-question" id="qmQuestion">Question text here</div>
+    <div class="qm-choices" id="qmChoices"></div>
+    <div class="qm-result" id="qmResult" style="display:none"></div>
+    <div class="qm-actions" id="qmActions"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     WIN SCREEN
+══════════════════════════════════════ -->
+<div class="screen" id="winScreen">
+  <canvas class="confetti" id="confettiCanvas"></canvas>
+  <div class="win-emoji">🏆</div>
+  <h1 id="winTitle">Player 1 Wins!</h1>
+  <p>All zombies eliminated! 🌻</p>
+  <button class="big-btn" style="margin-top:20px" onclick="showScreen('setupScreen')">Play Again</button>
+</div>
+
+<script>
+// ══════════════════════════════════
+// GAME STATE
+// ══════════════════════════════════
+let numPlayers = 2;
+let gameMode = 1; // 1 = Classic Spin, 2 = Question First
+let players = [];
+let currentPlayer = 0;
+let spinning = false;
+let pendingShots = 0;
+let pendingDouble = false;
+let fromQuestion = false;
+let answerVisible = false;
+let awaitingSpinAfterQuestion = false; // Mode 2: player answered correctly, now must spin
+
+// Mode 1: 4 zombies. Mode 2: 1 zombie with 10 HP
+const ZOMBIE_COUNT_MODE1 = 4;
+const ZOMBIE_COUNT_MODE2 = 1;
+const START_SUNS = 3;
+const GRID_SIZE = 4;
+
+// Mode 1 wheel — all 7 segments including Question Mark
+const SEGMENTS_MODE1 = [
+  { label: 'One Shot',    color: '#2d8a47', bg: '#4caf50', icon: '🌱', id: 'one'      },
+  { label: 'Double Shot', color: '#c86000', bg: '#f5820d', icon: '🌿', id: 'double'   },
+  { label: 'Sun Boost',   color: '#c00000', bg: '#e03030', icon: '☀️', id: 'sun'      },
+  { label: 'Zombie Str.', color: '#5a1e9a', bg: '#7c3aed', icon: '🧟', id: 'zombie'   },
+  { label: 'Question',    color: '#1a5a9a', bg: '#2196F3', icon: '❓', id: 'question' },
+  { label: 'Waste Spin',  color: '#1a7a6a', bg: '#26a69a', icon: '♻️', id: 'waste'   },
+  { label: 'Spin Again',  color: '#4a1a8a', bg: '#7b1fa2', icon: '🔄', id: 'again'   },
+];
+
+// Mode 2 wheel — no Question Mark, no Sun Boost (shots only + waste/again)
+const SEGMENTS_MODE2 = [
+  { label: 'One Shot',    color: '#2d8a47', bg: '#4caf50', icon: '🌱', id: 'one'      },
+  { label: 'Double Shot', color: '#c86000', bg: '#f5820d', icon: '🌿', id: 'double'   },
+  { label: 'One Shot',    color: '#2d8a47', bg: '#4caf50', icon: '🌱', id: 'one'      },
+  { label: 'Zombie Str.', color: '#5a1e9a', bg: '#7c3aed', icon: '🧟', id: 'zombie'   },
+  { label: 'Waste Spin',  color: '#1a7a6a', bg: '#26a69a', icon: '♻️', id: 'waste'   },
+  { label: 'Spin Again',  color: '#4a1a8a', bg: '#7b1fa2', icon: '🔄', id: 'again'   },
+  { label: 'Double Shot', color: '#c86000', bg: '#f5820d', icon: '🌿', id: 'double'   },
+];
+
+// Active segments — set at game start based on mode
+let SEGMENTS = SEGMENTS_MODE1;
+
+// ══════════════════════════════════
+// QUESTION BANK — structured with parsed choices
+// type: 'mc' = multiple choice, 'tf' = true/false
+// correct: the correct answer string (matched against choices)
+// ══════════════════════════════════
+const ALL_QUESTIONS = [
+  // Level 1: Recognition (20 Questions)
+  { text: "A debate is a friendly word battle where two sides share different ideas.", type: 'tf', correct: 'True' },
+  { text: "An opinion is what you believe, and it is the same as what everyone else thinks.", type: 'tf', correct: 'False' },
+  { text: "\"A.R.E.\" stands for Argument, Reason, and Example.", type: 'tf', correct: 'True' },
+  { text: "Diction refers to the words a person chooses to use when speaking.", type: 'tf', correct: 'True' },
+  { text: "Intonation means letting your voice \"dance\" up and down in pitch.", type: 'tf', correct: 'True' },
+  { text: "Rebuttals are meant to be mean to the other team.", type: 'tf', correct: 'False' },
+  { text: "Visual aids include pictures and objects that make a speech more interesting.", type: 'tf', correct: 'True' },
+  { text: "A \"rhetorical question\" is a question that requires a loud answer from the audience.", type: 'tf', correct: 'False' },
+  { text: "Transition words are like bridges that connect one idea to the next.", type: 'tf', correct: 'True' },
+  { text: "Extra words like \"um\" and \"uh\" that do not help your idea are called \"fluff\".", type: 'tf', correct: 'True' },
+  { text: "Which of these is the \"why\" behind your opinion?", type: 'mc', choices: ['Argument', 'Reason', 'Example', 'Rebuttal'], correct: 'Reason' },
+  { text: "Which term describes looking at your listeners while you are speaking?", type: 'mc', choices: ['Diction', 'Eye contact', 'Signposting', 'Linking'], correct: 'Eye contact' },
+  { text: "What is the first step of the \"Answer Recipe\" in the Hot Seat?", type: 'mc', choices: ['Say "I think..."', 'Say "because..."', 'Say "That\'s a good question!"', 'Say "I disagree."'], correct: 'Say "That\'s a good question!"' },
+  { text: "Which \"Persuasion Power Tool\" involves using important words over and over?", type: 'mc', choices: ['Repetition', 'Comparisons', 'What If Questions', 'Visual Aids'], correct: 'Repetition' },
+  { text: "What does \"S.E.E.L.\" stand for in a rebuttal?", type: 'mc', choices: ['Sing, Eat, Egg, Lion', 'Signpost, Explain, Example, Link', 'Shout, Exit, End, Listen', 'Start, Evidence, Energy, Loud'], correct: 'Signpost, Explain, Example, Link' },
+  { text: "Hook questions are used at the beginning of a speech to:", type: 'mc', choices: ['Confuse the judge', 'End the debate', 'Grab attention', 'Say thank you'], correct: 'Grab attention' },
+  { text: "Emphasis means:", type: 'mc', choices: ['Saying every word at the same volume', 'Saying one word more strongly to show it is important', 'Speaking as fast as possible', 'Whispering the whole time'], correct: 'Saying one word more strongly to show it is important' },
+  { text: "Transition words like \"First,\" \"Next,\" and \"Finally\" show:", type: 'mc', choices: ['Comparison', 'Order', 'Fluff', 'Eye contact'], correct: 'Order' },
+  { text: "Reliability of facts can be found in:", type: 'mc', choices: ['Fairy tale books', 'Science textbooks and trusted news sources', 'Random videos online', 'Comic books'], correct: 'Science textbooks and trusted news sources' },
+  { text: "In the \"Volume Roller-Coaster,\" you should:", type: 'mc', choices: ['Stay loud the whole time', 'Start soft, get loud, then calm again', 'Only whisper', 'Speak in a robot voice'], correct: 'Start soft, get loud, then calm again' },
+
+  // Level 2: Basic Roles and Structure (20 Questions)
+  { text: "Speaker 1 is responsible for defining the motion.", type: 'tf', correct: 'True' },
+  { text: "Speaker 2 should only give their own arguments and never answer the other team.", type: 'tf', correct: 'False' },
+  { text: "Speaker 3 gives the final summary for the team.", type: 'tf', correct: 'True' },
+  { text: "\"Signposting\" in S.E.E.L. means showing exactly which point you are answering.", type: 'tf', correct: 'True' },
+  { text: "The \"Link\" in S.E.E.L. connects your rebuttal back to your team's case.", type: 'tf', correct: 'True' },
+  { text: "Judges only care about what you say, not how you work with your team.", type: 'tf', correct: 'False' },
+  { text: "Speaker 1 should tell the audience which side (Affirmative or Negative) their team is on.", type: 'tf', correct: 'True' },
+  { text: "A \"Clean Speech\" is stronger because it has fewer \"fluff\" words.", type: 'tf', correct: 'True' },
+  { text: "The correct order for an argument is Reason → Example → Argument.", type: 'tf', correct: 'False' },
+  { text: "One of the two main jobs of Speaker 2 is to answer the other team's arguments.", type: 'tf', correct: 'True' },
+  { text: "Which speaker \"sets the stage\" for the debate?", type: 'mc', choices: ['Speaker 1', 'Speaker 2', 'Speaker 3', 'The Judge'], correct: 'Speaker 1' },
+  { text: "What is the first job listed for Speaker 3?", type: 'mc', choices: ['Define the motion', 'State the team side', 'Rebuttal (Attack the other side\'s points)', 'Give the first argument'], correct: 'Rebuttal (Attack the other side\'s points)' },
+  { text: "In A.R.E., which part provides proof or a story to make the point real?", type: 'mc', choices: ['Argument', 'Reason', 'Example', 'Summary'], correct: 'Example' },
+  { text: "\"Defining the motion\" means:", type: 'mc', choices: ['Moving around the room', 'Explaining tricky words so everyone understands the topic', 'Telling the other team they are wrong', 'Asking the judge for help'], correct: 'Explaining tricky words so everyone understands the topic' },
+  { text: "Which is a \"magic phrase\" for passing the speech to a teammate?", type: 'mc', choices: ['"I\'m done."', '"Now I give the floor to my teammate."', '"It\'s your turn."', '"Stop talking."'], correct: '"Now I give the floor to my teammate."' },
+  { text: "What is the formula for a powerful comparison?", type: 'mc', choices: ['With [good thing] + With [bad thing]', 'WITHOUT [bad thing] + WITH [good thing]', 'No [thing] + No [thing]', 'More [fluff] + Less [facts]'], correct: 'WITHOUT [bad thing] + WITH [good thing]' },
+  { text: "Judges check four main areas: Structure, Delivery, Teamwork, and:", type: 'mc', choices: ['Speed', 'Content', 'Height', 'Clothing'], correct: 'Content' },
+  { text: "A strong summary should:", type: 'mc', choices: ['Repeat every word the team said', 'Use simple order words like "First we showed..."', 'Only talk about the other team', 'Last for 10 minutes'], correct: 'Use simple order words like "First we showed..."' },
+  { text: "In the 3-Step Rebuttal Formula, Step 1 is:", type: 'mc', choices: ['Strengthen Your Side', 'Point to the Flaw', 'Explain the Problem', 'Say "You are wrong"'], correct: 'Point to the Flaw' },
+  { text: "A \"Hot Seat Hero\" is someone who:", type: 'mc', choices: ['Runs away from questions', 'Listens carefully and answers politely', 'Shouts their answers', 'Only gives one-word answers'], correct: 'Listens carefully and answers politely' },
+
+  // Level 3: Application (20 Questions)
+  { text: "If an opponent says \"Everyone loves ice cream,\" they are making a generalization.", type: 'tf', correct: 'True' },
+  { text: "Saying \"My friend said video games are bad\" is a strong form of evidence.", type: 'tf', correct: 'False' },
+  { text: "A polite starter for a rebuttal is \"I understand your idea, but...\".", type: 'tf', correct: 'True' },
+  { text: "To make an argument \"Strongest,\" you should add specific numbers and names.", type: 'tf', correct: 'True' },
+  { text: "\"What if all the trees disappeared?\" is an example of a \"What If\" persuasion tool.", type: 'tf', correct: 'True' },
+  { text: "During a speech, if a teammate taps their wrist, it means you need to speed up.", type: 'tf', correct: 'True' },
+  { text: "Using simple words and no \"um\" makes a sentence \"Clear\".", type: 'tf', correct: 'True' },
+  { text: "A \"Flaw Detective\" looks for weak examples and unclear reasoning.", type: 'tf', correct: 'True' },
+  { text: "The statement \"Dogs are better than cats because my neighbor has a dog\" contains a generalization flaw.", type: 'tf', correct: 'False' },
+  { text: "\"Wait\" is a \"magic word\" for transitions.", type: 'tf', correct: 'False' },
+  { text: "You hear: \"Reading is boring because everyone says so.\" What is the flaw?", type: 'mc', choices: ['Missing Evidence', 'Generalization', 'Unclear Reasoning', 'Strong Example'], correct: 'Generalization' },
+  { text: "Which of these sentences uses Repetition?", type: 'mc', choices: ['"I like apples."', '"Art makes us creative. Art makes us happy. Art is important!"', '"What if we had no apples?"', '"Apples are better than oranges."'], correct: '"Art makes us creative. Art makes us happy. Art is important!"' },
+  { text: "If a classmate shows you the \"Clap\" hand signal, you should:", type: 'mc', choices: ['Start clapping', 'Switch speakers immediately', 'Speak louder', 'Stop and sit down forever'], correct: 'Switch speakers immediately' },
+  { text: "Which sentence is Clear rather than Confusing?", type: 'mc', choices: ['"I like... um... stuff... you know..."', '"I like pizza because it tastes good and has cheese."', '"Vegetables are... like... healthy and stuff."', '"It\'s good because it\'s good."'], correct: '"I like pizza because it tastes good and has cheese."' },
+  { text: "To make \"Wetlands are important\" Stronger, you should say:", type: 'mc', choices: ['"Wetlands are nice places."', '"Wetlands filter 1 million gallons of water per day."', '"I like wetlands."', '"Wetlands are good for some animals."'], correct: '"Wetlands filter 1 million gallons of water per day."' },
+  { text: "A teammate crosses their arms in an \"X\" while you speak. This means:", type: 'mc', choices: ['You are doing great!', 'You are repeating yourself, move on.', 'You should stop immediately.', 'The judge is angry.'], correct: 'You are repeating yourself, move on.' },
+  { text: "Which is a \"Signpost\" phrase?", type: 'mc', choices: ['"For example..."', '"The other team said [their claim], but..."', '"In conclusion..."', '"Thank you for listening."'], correct: '"The other team said [their claim], but..."' },
+  { text: "When using a visual aid, you should:", type: 'mc', choices: ['Hide it behind your back', 'Hold it high and point clearly', 'Look only at the object', 'Whisper'], correct: 'Hold it high and point clearly' },
+  { text: "What is the best rebuttal to: \"School should be canceled on rainy days because rain is wet\"?", type: 'mc', choices: ['"Rain is not wet."', '"My opponent says we should cancel school because rain is wet, but this is weak reasoning because we have indoor classrooms."', '"I like the rain."', '"No, that\'s a bad idea."'], correct: '"My opponent says we should cancel school because rain is wet, but this is weak reasoning because we have indoor classrooms."' },
+  { text: "If you are \"Speaker 2\" and just finished your rebuttal, what is your next job?", type: 'mc', choices: ['Sit down', 'Give your team\'s next A.R.E. argument', 'Define the motion', 'Give the final summary'], correct: 'Give your team\'s next A.R.E. argument' },
+
+  // Level 4: Challenge (10 Questions)
+  { text: "In the \"Volume Roller-Coaster,\" a \"Power\" phrase should be delivered softly.", type: 'tf', correct: 'False' },
+  { text: "The \"Traffic Light Rule\" says that a \"Green\" light means your speech was \"Just right\".", type: 'tf', correct: 'True' },
+  { text: "A \"Super Answerer\" is someone who can answer classmates' questions using the Answer Recipe.", type: 'tf', correct: 'True' },
+  { text: "In the \"Rebuttal Relay Race,\" the first student tells the team the flaw type before the second student writes the rebuttal.", type: 'tf', correct: 'True' },
+  { text: "\"Rhythm Walk\" involves coordinating your steps with your speech to practice timing.", type: 'tf', correct: 'True' },
+  { text: "Which judging criteria focuses on \"Confident voice, eye contact, and energy\"?", type: 'mc', choices: ['Strategy', 'Content', 'Delivery', 'Teamwork'], correct: 'Delivery' },
+  { text: "Which of these is an example of \"Unclear Reasoning\"?", type: 'mc', choices: ['"Nobody likes homework."', '"We should have no homework because it\'s bad."', '"Homework is bad because it\'s bad."', '"My friend said he hates homework."'], correct: '"Homework is bad because it\'s bad."' },
+  { text: "In the \"3-Bullet Plan,\" you should:", type: 'mc', choices: ['Write out your full speech word-for-word', 'Write only 3 short bullet points, not full sentences', 'Draw pictures only', 'Write nothing at all'], correct: 'Write only 3 short bullet points, not full sentences' },
+  { text: "Which hand signal means you have \"10 seconds left\"?", type: 'mc', choices: ['Clap', 'Two fingers', 'Hand up', 'Arms in an X'], correct: 'Hand up' },
+  { text: "A \"Link\" in a rebuttal is meant to:", type: 'mc', choices: ['End the speech immediately', "Connect back to the team's case to show their side is stronger", 'Define the motion', 'Ask a hook question'], correct: "Connect back to the team's case to show their side is stronger" },
+];
+
+// Shuffle helper (Fisher-Yates)
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Build a fresh question grid with 56 tiles (55 questions + 1 zombie), 7×8 layout
+function buildFreshQGrid() {
+  const picked = shuffle(ALL_QUESTIONS).slice(0, 55);
+  const grid = picked.map(q => ({
+    text: q.text, type: q.type, choices: q.choices, correct: q.correct,
+    revealed: false, isZombie: false
+  }));
+  const zombiePos = Math.floor(Math.random() * 56);
+  grid.splice(zombiePos, 0, { text: '', type: null, choices: [], correct: '', revealed: false, isZombie: true });
+  return grid; // 56 tiles total
+}
+
+// 4x4 question grid — initialized fresh, reshuffled on every game start
+let qGrid = buildFreshQGrid();
+
+const P_COLORS = ['#e03030', '#9c27b0', '#2196F3', '#ff9800'];
+const P_LABELS = ['P1', 'P2', 'P3', 'P4'];
+
+// ══════════════════════════════════
+// SETUP
+// ══════════════════════════════════
+function setMode(m) {
+  gameMode = m;
+  document.getElementById('modeBtn1').classList.toggle('selected', m === 1);
+  document.getElementById('modeBtn2').classList.toggle('selected', m === 2);
+}
+
+function setCount(n) {
+  numPlayers = n;
+  document.querySelectorAll('.cnt-btn').forEach((b, i) => b.classList.toggle('selected', i === n - 1));
+  for (let i = 0; i < 4; i++) {
+    document.getElementById('pname' + i).style.display = i < n ? '' : 'none';
+  }
+}
+
+function startGame() {
+  SEGMENTS = gameMode === 1 ? SEGMENTS_MODE1 : SEGMENTS_MODE2;
+  const ZOMBIE_COUNT = gameMode === 1 ? ZOMBIE_COUNT_MODE1 : ZOMBIE_COUNT_MODE2;
+  players = [];
+  qGrid = buildFreshQGrid();
+  awaitingSpinAfterQuestion = false;
+  fromQuestion = false;
+
+  const sharedFirstHP = gameMode === 2 ? 10 : (Math.floor(Math.random() * 3) + 3);
+  for (let i = 0; i < numPlayers; i++) {
+    const inp = document.getElementById('pname' + i);
+    const zombieHP = Array.from({length: ZOMBIE_COUNT}, (_, zi) =>
+      gameMode === 2 ? 10 : (zi === 0 ? sharedFirstHP : (Math.floor(Math.random() * 3) + 3))
+    );
+    players.push({
+      name: inp.value.trim() || `Team ${i + 1}`,
+      suns: START_SUNS,
+      zombies: ZOMBIE_COUNT,
+      zombieAlive: Array(ZOMBIE_COUNT).fill(true),
+      zombieHP: zombieHP,
+      zombieHits: Array(ZOMBIE_COUNT).fill(0)
+    });
+  }
+  currentPlayer = 0;
+  spinning = false;
+  pendingShots = 0;
+  buildBattleScreen();
+  generateStars();
+  showScreen('battleScreen');
+  updateTurnBanner();
+
+  // Mode 2: prompt question immediately on first turn
+  if (gameMode === 2) {
+    setTimeout(() => promptQuestion(), 400);
+  }
+}
+
+function generateStars() {
+  const c = document.getElementById('starsContainer');
+  c.innerHTML = '';
+  for (let i = 0; i < 40; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    const sz = Math.random() * 3 + 1;
+    s.style.cssText = `width:${sz}px;height:${sz}px;top:${Math.random()*95}%;left:${Math.random()*100}%;animation-delay:${Math.random()*2}s;animation-duration:${1.5+Math.random()*2}s`;
+    c.appendChild(s);
+  }
+}
+
+// ══════════════════════════════════
+// BATTLE SCREEN BUILD
+// ══════════════════════════════════
+
+// Inline SVG zombie (simplified PvZ-style)
+function zombieSVG() {
+  return `<svg viewBox="0 0 80 120" xmlns="http://www.w3.org/2000/svg">
+  <!-- shadow -->
+  <ellipse cx="40" cy="115" rx="22" ry="5" fill="#0004"/>
+  <!-- legs -->
+  <rect x="28" y="90" width="10" height="28" rx="4" fill="#5a7a5a"/>
+  <rect x="42" y="94" width="10" height="24" rx="4" fill="#5a7a5a"/>
+  <!-- shoes -->
+  <ellipse cx="33" cy="118" rx="9" ry="5" fill="#2a1a0a"/>
+  <ellipse cx="47" cy="118" rx="9" ry="5" fill="#2a1a0a"/>
+  <!-- body/jacket -->
+  <rect x="22" y="55" width="36" height="40" rx="6" fill="#5a4a2a"/>
+  <!-- shirt -->
+  <rect x="28" y="55" width="24" height="40" rx="2" fill="#c84040"/>
+  <!-- tie -->
+  <polygon points="40,58 37,70 40,76 43,70" fill="#8a1a1a"/>
+  <!-- right arm (reaching forward) -->
+  <rect x="58" y="56" width="10" height="32" rx="5" fill="#8aaa6a" transform="rotate(-15,63,56)"/>
+  <!-- left arm -->
+  <rect x="12" y="58" width="10" height="28" rx="5" fill="#8aaa6a" transform="rotate(10,17,58)"/>
+  <!-- neck -->
+  <rect x="35" y="46" width="10" height="12" rx="4" fill="#8aaa6a"/>
+  <!-- head -->
+  <ellipse cx="40" cy="36" rx="20" ry="22" fill="#8aaa6a"/>
+  <!-- hair -->
+  <ellipse cx="40" cy="14" rx="18" ry="8" fill="#2a2a1a"/>
+  <!-- left eye (wide open) -->
+  <ellipse cx="32" cy="32" rx="7" ry="8" fill="white"/>
+  <ellipse cx="33" cy="33" rx="4" ry="5" fill="#e8e0a0"/>
+  <circle cx="33" cy="34" r="2" fill="#1a1a0a"/>
+  <!-- right eye (wide open) -->
+  <ellipse cx="48" cy="32" rx="7" ry="8" fill="white"/>
+  <ellipse cx="47" cy="33" rx="4" ry="5" fill="#e8e0a0"/>
+  <circle cx="47" cy="34" r="2" fill="#1a1a0a"/>
+  <!-- mouth -->
+  <path d="M32,48 Q40,55 48,48" stroke="#2a1a0a" stroke-width="2" fill="none"/>
+  <rect x="34" y="48" width="3" height="5" rx="1" fill="#e8e0b0"/>
+  <rect x="39" y="47" width="3" height="6" rx="1" fill="#e8e0b0"/>
+  <!-- scratch marks -->
+  <line x1="25" y1="36" x2="30" y2="42" stroke="#6a8a4a" stroke-width="1.5"/>
+  <line x1="27" y1="34" x2="32" y2="40" stroke="#6a8a4a" stroke-width="1"/>
+</svg>`;
+}
+
+function buildZombieStack(playerIdx) {
+  const p = players[playerIdx];
+  const total = p.zombieAlive.length;
+  const frontIdx = p.zombieAlive.indexOf(true); // first alive = front
+
+  let html = `<div class="zombie-stack" id="zstack${playerIdx}">`;
+  for (let zi = 0; zi < total; zi++) {
+    const alive = p.zombieAlive[zi];
+    const isFront = (zi === frontIdx);
+    // Only front zombie visible; others hidden until revealed
+    let cls = 'zombie-svg-wrap';
+    if (!alive) cls += ' dead';
+    else if (isFront) cls += ' front-zombie';
+    else cls += ' hidden-zombie'; // hidden behind
+    html += `<div class="${cls}" id="z${playerIdx}_${zi}">${zombieSVG()}</div>`;
+  }
+  html += `</div>`;
+
+  // HP bar for front zombie
+  const maxHP = frontIdx >= 0 ? p.zombieHP[frontIdx] : 1;
+  const hitsLeft = frontIdx >= 0 ? (p.zombieHP[frontIdx] - p.zombieHits[frontIdx]) : 0;
+  html += `<div class="zombie-hp-bar-wrap" id="hpbar${playerIdx}">`;
+  for (let h = 0; h < maxHP; h++) {
+    html += `<div class="hp-pip${h < hitsLeft ? ' hp-alive' : ' hp-gone'}"></div>`;
+  }
+  html += `</div>`;
+
+  // Zombie queue dots (how many zombies remain)
+  html += `<div class="zombie-pips" id="zpips${playerIdx}">`;
+  for (let zi = 0; zi < total; zi++) {
+    html += `<div class="zombie-pip${p.zombieAlive[zi] ? ' alive' : ''}" id="zpip${playerIdx}_${zi}"></div>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+function buildBattleScreen() {
+  const area = document.getElementById('playersArea');
+  area.innerHTML = '';
+  players.forEach((p, i) => {
+    const zone = document.createElement('div');
+    zone.className = 'player-zone' + (i === currentPlayer ? ' active-player' : '');
+    zone.id = 'zone' + i;
+    const showSun = gameMode !== 2;
+    zone.innerHTML = `
+      <div class="zombie-half">
+        ${buildZombieStack(i)}
+      </div>
+      <div class="wheel-half">
+        <div class="wheel-wrapper" id="wheelWrap${i}">
+          <canvas class="wheel-canvas" id="wheel${i}" width="300" height="300"></canvas>
+          <div class="wheel-arrow"></div>
+          <button class="spin-btn" id="spinBtn${i}" onclick="spinWheel(${i})"
+            ${i !== currentPlayer ? 'disabled' : ''}>SPIN</button>
+        </div>
+        <div class="player-hud">
+          <span class="player-label" style="color:${P_COLORS[i]}">${P_LABELS[i]}</span>
+          ${showSun ? `<div class="sun-count"><span class="sun-icon">☀️</span><span id="suns${i}">${p.suns}</span></div>
+          <div class="pea-count" id="peas${i}">${buildPeas(p.suns)}</div>
+          <button class="shoot-btn" id="shootBtn${i}" onclick="openShoot(${i})"
+            ${i !== currentPlayer || p.suns < 1 ? 'disabled' : ''}>SHOOT!</button>` :
+          `<span id="suns${i}" style="display:none"></span><div id="peas${i}" style="display:none"></div>`}
+        </div>
+      </div>
+    `;
+    area.appendChild(zone);
+    drawWheel(i);
+  });
+}
+
+function buildPeas(n) {
+  return Array.from({length: Math.max(0, n)}, () => `<div class="pea-pip"></div>`).join('');
+}
+
+function updateHUD() {
+  players.forEach((p, i) => {
+    document.getElementById('suns' + i).textContent = p.suns;
+    document.getElementById('peas' + i).innerHTML = buildPeas(p.suns);
+    const spinBtn = document.getElementById('spinBtn' + i);
+    const shootBtn = document.getElementById('shootBtn' + i);
+    const zone = document.getElementById('zone' + i);
+    const isActive = i === currentPlayer;
+    // Mode 2: spin only enabled after correct answer
+    const spinEnabled = isActive && !spinning && (gameMode === 1 || awaitingSpinAfterQuestion);
+    if (spinBtn) spinBtn.disabled = !spinEnabled;
+    if (shootBtn) shootBtn.disabled = !isActive || p.suns < 1;
+    if (zone) zone.classList.toggle('active-player', isActive);
+
+    // Update zombie SVG stack + HP bar
+    const frontIdx = p.zombieAlive.indexOf(true);
+    p.zombieAlive.forEach((alive, zi) => {
+      const el = document.getElementById(`z${i}_${zi}`);
+      const pip = document.getElementById(`zpip${i}_${zi}`);
+      if (!el) return;
+      const isFront = zi === frontIdx;
+      if (!alive) {
+        el.className = 'zombie-svg-wrap dead';
+      } else if (isFront) {
+        el.className = 'zombie-svg-wrap front-zombie';
+        el.style.left = '';
+      } else {
+        el.className = 'zombie-svg-wrap hidden-zombie';
+        el.style.left = '';
+      }
+      if (pip) pip.className = 'zombie-pip' + (alive ? ' alive' : '');
+    });
+
+    // Rebuild HP bar for front zombie
+    const hpBar = document.getElementById(`hpbar${i}`);
+    if (hpBar) {
+      if (frontIdx >= 0) {
+        const maxHP = p.zombieHP[frontIdx];
+        const hitsLeft = maxHP - p.zombieHits[frontIdx];
+        hpBar.innerHTML = '';
+        for (let h = 0; h < maxHP; h++) {
+          const pip = document.createElement('div');
+          pip.className = 'hp-pip ' + (h < hitsLeft ? 'hp-alive' : 'hp-gone');
+          hpBar.appendChild(pip);
+        }
+      } else {
+        hpBar.innerHTML = '';
+      }
+    }
+  });
+}
+
+function updateTurnBanner() {
+  document.getElementById('turnBanner').textContent =
+    `🌻 ${players[currentPlayer].name}'s Turn`;
+}
+
+// ══════════════════════════════════
+// WHEEL DRAWING
+// ══════════════════════════════════
+function drawWheel(idx, rotation = 0) {
+  const canvas = document.getElementById('wheel' + idx);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const cx = canvas.width / 2, cy = canvas.height / 2, r = cx - 4;
+  const sliceAngle = (Math.PI * 2) / SEGMENTS.length;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  SEGMENTS.forEach((seg, i) => {
+    const start = rotation + i * sliceAngle - Math.PI / 2;
+    const end = start + sliceAngle;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, start, end);
+    ctx.closePath();
+    ctx.fillStyle = seg.bg;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Icon — size relative to canvas so it always fills the slice nicely
+    const iconSize = Math.round(r * 0.28); // ~28% of radius
+    const iconDist = r * 0.65;             // distance from center
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(start + sliceAngle / 2);
+    ctx.font = `${iconSize}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(seg.icon, iconDist, 0);
+    ctx.restore();
+  });
+
+  // Center circle — sized relative to canvas
+  const centerR = cx * 0.3;
+  ctx.beginPath();
+  ctx.arc(cx, cy, centerR, 0, Math.PI * 2);
+  ctx.fillStyle = 'white';
+  ctx.fill();
+  ctx.strokeStyle = '#ccc';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Outer ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+
+// ══════════════════════════════════
+// SPIN LOGIC
+// ══════════════════════════════════
+function spinWheel(playerIdx) {
+  if (spinning || playerIdx !== currentPlayer) return;
+  // Mode 2 guard: must have answered correctly first
+  if (gameMode === 2 && !awaitingSpinAfterQuestion) return;
+  awaitingSpinAfterQuestion = false;
+  spinning = true;
+  updateHUD();
+
+  const sliceAngle = (Math.PI * 2) / SEGMENTS.length;
+  // Pick the target segment
+  const resultIdx = Math.floor(Math.random() * SEGMENTS.length);
+  // Total rotation: many full spins + exact amount to land resultIdx under pointer
+  // Pointer is at top = -π/2 in canvas coords.
+  // Segment i center (when rotation=0) is at: i*sliceAngle + sliceAngle/2 - π/2
+  // We want that center at -π/2, so we need to rotate by: -(i*sliceAngle + sliceAngle/2)
+  // Add full spins to make it visually satisfying
+  const baseAngle = -(resultIdx * sliceAngle + sliceAngle / 2);
+  const fullSpins = (6 + Math.floor(Math.random() * 5)) * Math.PI * 2;
+  // Normalize baseAngle to [0, 2π) then add full spins
+  const normalizedBase = ((baseAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  const finalAngle = fullSpins + normalizedBase;
+
+  let startTime = null;
+  const duration = 3500;
+
+  function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+  function animate(ts) {
+    if (!startTime) startTime = ts;
+    const elapsed = ts - startTime;
+    const t = Math.min(elapsed / duration, 1);
+    const current = easeOut(t) * finalAngle;
+    drawWheel(playerIdx, current);
+    if (t < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      spinning = false;
+      applySegment(SEGMENTS[resultIdx], playerIdx);
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+// ══════════════════════════════════
+// SEGMENT EFFECTS
+// Wheel shots are FREE — no sun cost.
+// SHOOT! button costs 1 sun (manual).
+// Question correct → free shot or sun boost.
+// ══════════════════════════════════
+function applySegment(seg, playerIdx) {
+  const p = players[playerIdx];
+
+  if (seg.id === 'one') {
+    const alive = p.zombieAlive.filter(Boolean).length;
+    if (alive === 0) {
+      showToast('🌱', 'One Shot!', "No zombies left to shoot!", () => nextTurn());
+    } else {
+      showToast('🌱', 'One Shot! (Free!)', `${p.name} gets a FREE shot and hits their front zombie!`, () => {
+        dismissToast();
+        doShoot(playerIdx, 1, true); // free = true
+      });
+    }
+
+  } else if (seg.id === 'double') {
+    const alive = p.zombieAlive.filter(Boolean).length;
+    if (alive === 0) {
+      showToast('🌿', 'Double Shot!', "No zombies left to shoot!", () => nextTurn());
+    } else {
+      showToast('🌿', 'Double Shot! (Free!)', `${p.name} gets 2 FREE shots on their zombies!`, () => {
+        dismissToast();
+        doShoot(playerIdx, 2, true); // free = true
+      });
+    }
+
+  } else if (seg.id === 'sun') {
+    if (gameMode === 2) {
+      // Mode 2 has no sun — treat as 1 free shot instead
+      const alive = p.zombieAlive.filter(Boolean).length;
+      if (alive === 0) { showToast('🌱', 'One Shot!', "No zombies left!", () => nextTurn()); return; }
+      showToast('🌱', 'One Shot! (Free!)', `${p.name} gets a FREE hit!`, () => { dismissToast(); doShoot(playerIdx, 1, true); });
+    } else {
+      p.suns += 1;
+      updateHUD();
+      showToast('☀️', 'Sun Boost!', `${p.name} gains +1 sun! Now has ${p.suns} ☀️`, () => nextTurn());
+    }
+
+  } else if (seg.id === 'zombie') {
+    if (gameMode === 2) {
+      showToast('🧟', 'Zombie Strikes!', `A zombie lunges at ${p.name}! Turn wasted.`, () => nextTurn());
+    } else {
+      p.suns = Math.max(0, p.suns - 1);
+      updateHUD();
+      showToast('🧟', 'Zombie Strikes!', `A zombie attacks! ${p.name} loses 1 sun. Now has ${p.suns} ☀️`, () => nextTurn());
+    }
+
+  } else if (seg.id === 'question') {
+    fromQuestion = true;
+    showToast('❓', 'Question Mark!', `${p.name} picks a question. Answer correctly for a FREE reward!`, () => {
+      dismissToast();
+      openQuestion(true);
+    });
+
+  } else if (seg.id === 'waste') {
+    showToast('♻️', 'Waste Spin!', 'Nothing happens... Next player!', () => nextTurn());
+
+  } else if (seg.id === 'again') {
+    showToast('🔄', 'Spin Again!', `${p.name} spins again!`, () => {
+      dismissToast();
+      spinning = false;
+      spinWheel(playerIdx);
+    });
+  }
+}
+
+// ══════════════════════════════════
+// SHOOT LOGIC — shoots OWN zombies
+// free=true → no sun cost (wheel result or question reward)
+// free=false (default) → costs 1 sun (manual SHOOT! button)
+// ══════════════════════════════════
+let shootCost = 1;
+let shotsLeft = 0;
+let shootingPlayer = -1;
+
+function doShoot(playerIdx, shots, free = false) {
+  shootingPlayer = playerIdx;
+  shootCost = free ? 0 : shots;
+  shotsLeft = shots;
+
+  // Only deduct suns if not a free shot
+  if (!free) {
+    players[playerIdx].suns -= shootCost;
+    updateHUD();
+  }
+
+  fireNextShot();
+}
+
+function fireNextShot() {
+  if (shotsLeft <= 0) { nextTurn(); return; }
+
+  const p = players[shootingPlayer];
+  const zi = p.zombieAlive.indexOf(true); // front zombie
+
+  if (zi === -1) {
+    nextTurn();
+    return;
+  }
+
+  // Deal 1 hit to the front zombie
+  p.zombieHits[zi]++;
+  const hitsLeft = p.zombieHP[zi] - p.zombieHits[zi];
+  shotsLeft--;
+
+  if (hitsLeft <= 0) {
+    // Zombie defeated — kill it and reveal next
+    p.zombieAlive[zi] = false;
+    p.zombies--;
+    updateHUD();
+
+    if (p.zombies <= 0) {
+      setTimeout(checkWin, 500);
+      return;
+    }
+
+    // Brief pause then next shot if remaining
+    if (shotsLeft > 0) {
+      setTimeout(fireNextShot, 600);
+    } else {
+      setTimeout(nextTurn, 500);
+    }
+  } else {
+    // Zombie still alive — show damage
+    updateHUD();
+    // Flash the zombie red to show hit
+    const el = document.getElementById(`z${shootingPlayer}_${zi}`);
+    if (el) {
+      el.style.filter = 'brightness(3) sepia(1) hue-rotate(-30deg)';
+      setTimeout(() => { if (el) el.style.filter = ''; }, 300);
+    }
+
+    if (shotsLeft > 0) {
+      setTimeout(fireNextShot, 500);
+    } else {
+      setTimeout(nextTurn, 400);
+    }
+  }
+}
+
+// Legacy openShoot kept for SHOOT! button (manual, costs 1 sun)
+function openShoot(playerIdx) {
+  if (playerIdx !== currentPlayer) return;
+  const p = players[playerIdx];
+  if (p.suns < 1) return;
+  const alive = p.zombieAlive.filter(Boolean).length;
+  if (alive === 0) {
+    showToast('🌻', 'No Zombies!', 'You have no zombies left to shoot!', () => {});
+    return;
+  }
+  showToast('🎯', 'Manual Shot!', `${p.name} spends 1 ☀️ to shoot one of their zombies!`, () => {
+    dismissToast();
+    doShoot(playerIdx, 1);
+  });
+}
+
+function cancelShoot() {
+  document.getElementById('shootOverlay').classList.remove('show');
+  nextTurn();
+}
+
+// ══════════════════════════════════
+// WIN CHECK — first to clear all own zombies wins
+// ══════════════════════════════════
+function checkWin() {
+  const winner = players[shootingPlayer];
+  document.getElementById('winTitle').textContent = `🌻 ${winner.name} Wins!`;
+  showScreen('winScreen');
+  startConfetti();
+}
+
+// ══════════════════════════════════
+// QUESTION RESULT — correct = free random reward
+// ══════════════════════════════════
+function questionResult(correct) {
+  fromQuestion = false;
+  showScreen('battleScreen');
+  const p = players[currentPlayer];
+
+  if (correct) {
+    if (gameMode === 2) {
+      // Mode 2: correct = earn a free spin
+      awaitingSpinAfterQuestion = true;
+      updateHUD();
+      showToast('🎉', 'Correct!', `${p.name} answered correctly — now SPIN the wheel for a free reward!`, () => {
+        dismissToast();
+      });
+      return;
+    }
+    // Mode 1 question mark reward (unchanged)
+    const alive = p.zombieAlive.filter(Boolean).length;
+    const options = ['sun'];
+    if (alive > 0) options.push('one');
+    if (alive > 0) options.push('double');
+    const pick = options[Math.floor(Math.random() * options.length)];
+    if (pick === 'one') {
+      showToast('🎉', 'Correct! Free Shot!', `${p.name} answered correctly and gets 1 FREE hit!`, () => { dismissToast(); doShoot(currentPlayer, 1, true); });
+    } else if (pick === 'double') {
+      showToast('🎉', 'Correct! Double Shot!', `${p.name} answered correctly and gets 2 FREE hits!`, () => { dismissToast(); doShoot(currentPlayer, 2, true); });
+    } else {
+      p.suns += 1; updateHUD();
+      showToast('🎉', 'Correct! Sun Boost!', `${p.name} gains +1 sun! Now has ${p.suns} ☀️`, () => nextTurn());
+    }
+  } else {
+    awaitingSpinAfterQuestion = false;
+    showToast('😬', 'Wrong Answer!', `${p.name} got it wrong. No reward this turn.`, () => nextTurn());
+  }
+}
+
+// ══════════════════════════════════
+// TURN MANAGEMENT
+// ══════════════════════════════════
+function nextTurn() {
+  dismissToast();
+  awaitingSpinAfterQuestion = false;
+  currentPlayer = (currentPlayer + 1) % numPlayers;
+  updateHUD();
+  updateTurnBanner();
+  // Mode 2: auto-open question board for next team
+  if (gameMode === 2) {
+    setTimeout(() => promptQuestion(), 400);
+  }
+}
+
+// Mode 2: open question board so team can pick a tile
+function promptQuestion() {
+  awaitingSpinAfterQuestion = false;
+  openQuestion(false); // not judging mode — auto-judged by click
+}
+
+// ══════════════════════════════════
+// END GAME / PICK WINNER
+// ══════════════════════════════════
+function openEndGame() {
+  const list = document.getElementById('egTeamList');
+  list.innerHTML = '';
+  players.forEach((p, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'eg-team-btn';
+    const zombiesLeft = p.zombieAlive.filter(Boolean).length;
+    const hitsDealt = p.zombieHits.reduce((a, b) => a + b, 0);
+    btn.innerHTML = `
+      <span style="color:${P_COLORS[i]}">${P_LABELS[i]} — ${p.name}</span>
+      <span class="eg-team-stats">🧟 ${zombiesLeft} left · ☀️ ${p.suns} suns · 🎯 ${hitsDealt} hits</span>
+    `;
+    btn.onclick = () => declareWinner(i);
+    list.appendChild(btn);
+  });
+  document.getElementById('endGameOverlay').classList.add('open');
+}
+
+function closeEndGame() {
+  document.getElementById('endGameOverlay').classList.remove('open');
+}
+
+function declareWinner(playerIdx) {
+  closeEndGame();
+  shootingPlayer = playerIdx;
+  checkWin();
+}
+
+// ══════════════════════════════════
+// TOAST
+// ══════════════════════════════════
+let toastCallback = null;
+function showToast(icon, label, desc, callback) {
+  document.getElementById('toastIcon').textContent = icon;
+  document.getElementById('toastLabel').textContent = label;
+  document.getElementById('toastDesc').textContent = desc;
+  toastCallback = callback;
+  document.getElementById('resultToast').classList.add('show');
+}
+function dismissToast() {
+  document.getElementById('resultToast').classList.remove('show');
+  if (toastCallback) {
+    const cb = toastCallback;
+    toastCallback = null;
+    setTimeout(cb, 100);
+  }
+}
+
+// ══════════════════════════════════
+// QUESTION SCREEN
+// ══════════════════════════════════
+let selectedTileIdx = -1;
+let questionJudging = false;
+
+function openQuestion(judging = false) {
+  questionJudging = judging;
+  selectedTileIdx = -1;
+  const p = players[currentPlayer];
+  document.getElementById('qPlayerLabel').textContent = `❓ ${p.name} — Pick a Question`;
+  buildQBoard();
+  showScreen('questionScreen');
+}
+
+function buildQBoard() {
+  const board = document.getElementById('qBoard');
+  board.innerHTML = '';
+  let tileNum = 1;
+  qGrid.forEach((tile, i) => {
+    const div = document.createElement('div');
+    div.className = 'q-tile' + (tile.revealed ? ' revealed' : '') + (tile.isZombie ? ' zombie-tile' : '');
+
+    if (tile.isZombie) {
+      // Zombie tile: NOT clickable, no number
+      div.innerHTML = `<span class="zombie-tile-icon">🧟</span>`;
+    } else if (tile.revealed) {
+      // Revealed: show number + check, no text overflow
+      div.innerHTML = `<span class="tile-num-big" style="font-size:clamp(1rem,2.5vw,1.6rem)">#${tile.tileNum}</span><span class="tile-check">✅</span>`;
+    } else {
+      // Unrevealed: assign number, clickable
+      tile.tileNum = tileNum;
+      div.innerHTML = `<span class="tile-num-big">${tileNum}</span>`;
+      div.onclick = () => openTileModal(i);
+      tileNum++;
+    }
+    board.appendChild(div);
+  });
+}
+
+function openTileModal(i) {
+  const tile = qGrid[i];
+  if (tile.isZombie || tile.revealed) return;
+  selectedTileIdx = i;
+  tile.revealed = true;
+  buildQBoard();
+
+  document.getElementById('qmNum').textContent = `Question #${tile.tileNum}`;
+  document.getElementById('qmQuestion').textContent = tile.text;
+  document.getElementById('qmResult').style.display = 'none';
+  document.getElementById('qmResult').className = 'qm-result';
+  document.getElementById('qmActions').innerHTML = '';
+
+  const choicesEl = document.getElementById('qmChoices');
+  choicesEl.innerHTML = '';
+  const letters = ['A', 'B', 'C', 'D'];
+
+  if (tile.type === 'tf') {
+    const row = document.createElement('div');
+    row.className = 'qm-tf-row';
+    ['True', 'False'].forEach(val => {
+      const btn = document.createElement('button');
+      btn.className = 'qm-tf-btn qm-tf-' + val.toLowerCase();
+      btn.textContent = val;
+      btn.onclick = () => handleAnswer(val, tile.correct, null);
+      row.appendChild(btn);
+    });
+    choicesEl.appendChild(row);
+  } else {
+    tile.choices.forEach((choice, ci) => {
+      const btn = document.createElement('button');
+      btn.className = 'qm-choice-btn';
+      btn.textContent = `${letters[ci]}) ${choice}`;
+      btn.dataset.value = choice;
+      btn.onclick = () => handleAnswer(choice, tile.correct, btn);
+      choicesEl.appendChild(btn);
+    });
+  }
+
+  document.getElementById('qModal').classList.add('open');
+}
+
+function handleAnswer(picked, correct, clickedBtn) {
+  const isCorrect = picked === correct;
+
+  // Disable and highlight all buttons
+  document.querySelectorAll('.qm-choice-btn').forEach(b => {
+    b.disabled = true;
+    if (b.dataset.value === correct) b.classList.add('correct');
+    else if (b === clickedBtn && !isCorrect) b.classList.add('wrong');
+  });
+  document.querySelectorAll('.qm-tf-btn').forEach(b => {
+    b.disabled = true;
+    if (b.textContent === correct) b.classList.add('correct');
+    else if (b.textContent === picked && !isCorrect) b.classList.add('wrong');
+  });
+
+  const resultEl = document.getElementById('qmResult');
+  resultEl.style.display = 'block';
+  resultEl.className = 'qm-result ' + (isCorrect ? 'correct-res' : 'wrong-res');
+  resultEl.textContent = isCorrect ? '🎉 Correct!' : `❌ Wrong! Correct answer: ${correct}`;
+
+  const actionsEl = document.getElementById('qmActions');
+  actionsEl.innerHTML = '';
+
+  if (questionJudging) {
+    const btn2 = document.createElement('button');
+    btn2.className = 'qm-action-btn ' + (isCorrect ? 'primary' : 'secondary');
+    btn2.textContent = isCorrect ? '🎁 Claim Reward!' : '😢 Next Turn';
+    btn2.onclick = () => { closeModal(); questionResult(isCorrect); };
+    actionsEl.appendChild(btn2);
+  } else if (gameMode === 2) {
+    // Mode 2: answer correct = unlock spin; wrong = next turn
+    const btn2 = document.createElement('button');
+    btn2.className = 'qm-action-btn ' + (isCorrect ? 'primary' : 'secondary');
+    btn2.textContent = isCorrect ? '🌀 Now Spin!' : '😢 Next Turn';
+    btn2.onclick = () => {
+      closeModal();
+      showScreen('battleScreen');
+      if (isCorrect) {
+        awaitingSpinAfterQuestion = true;
+        updateHUD();
+        showToast('🎉', 'Correct!', `${players[currentPlayer].name} answered correctly — SPIN the wheel for a free reward!`, () => { dismissToast(); });
+      } else {
+        awaitingSpinAfterQuestion = false;
+        showToast('😬', 'Wrong Answer!', `${players[currentPlayer].name} got it wrong. No spin this turn.`, () => nextTurn());
+      }
+    };
+    actionsEl.appendChild(btn2);
+  } else {
+    const btn2 = document.createElement('button');
+    btn2.className = 'qm-action-btn primary';
+    btn2.textContent = 'Continue';
+    btn2.onclick = () => closeModal();
+    actionsEl.appendChild(btn2);
+  }
+}
+
+function closeModal() {
+  document.getElementById('qModal').classList.remove('open');
+}
+
+function backFromQuestion() {
+  closeModal();
+  showScreen('battleScreen');
+  if (fromQuestion) {
+    fromQuestion = false;
+    nextTurn();
+  }
+}
+
+// Remove the judgeBar reference from questionResult
+
+
+// ══════════════════════════════════
+// CONFETTI
+// ══════════════════════════════════
+function startConfetti() {
+  const canvas = document.getElementById('confettiCanvas');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const ctx = canvas.getContext('2d');
+  const pieces = Array.from({length: 120}, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * -canvas.height,
+    w: Math.random() * 12 + 6,
+    h: Math.random() * 6 + 4,
+    color: ['#f9e44a','#f5820d','#4caf50','#2196F3','#e03030','#9c27b0'][Math.floor(Math.random()*6)],
+    rot: Math.random() * 360,
+    speed: Math.random() * 3 + 2,
+    rotSpeed: Math.random() * 4 - 2
+  }));
+  function frame() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    pieces.forEach(p => {
+      p.y += p.speed; p.rot += p.rotSpeed;
+      if (p.y > canvas.height) { p.y = -20; p.x = Math.random() * canvas.width; }
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot * Math.PI / 180);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    });
+    requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+// ══════════════════════════════════
+// HOME / RESET
+// ══════════════════════════════════
+function confirmHome() {
+  if (confirm('Reset the game and go back to the home screen?')) {
+    spinning = false;
+    awaitingSpinAfterQuestion = false;
+    fromQuestion = false;
+    toastCallback = null;
+    // Close any open overlays/modals safely
+    const toast = document.getElementById('resultToast');
+    if (toast) toast.classList.remove('show');
+    const modal = document.getElementById('qModal');
+    if (modal) modal.classList.remove('open');
+    const endGame = document.getElementById('endGameOverlay');
+    if (endGame) endGame.classList.remove('open');
+    showScreen('setupScreen');
+  }
+}
+
+// ══════════════════════════════════
+// SCREEN MANAGEMENT
+// ══════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// Init
+setCount(2);
+</script>
+</body>
+</html>
